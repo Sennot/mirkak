@@ -288,6 +288,26 @@ namespace layoutfeed::level_overlay {
             }
         }
 
+        // B can touch the ground and fade its wave trail while the real wave
+        // continues flying. Reactivate the native stroke after B's physics.
+        void updateWaveTrail(PlayerObject* from, PlayerObject* to, float dt) {
+            if (!from || !to || !from->m_isDart || !to->m_isDart || from->m_isDead ||
+                to->m_isHidden || !to->isVisible() || to->m_isDashing) return;
+            auto* trail = to->m_waveTrail;
+            if (!trail || !trail->isVisible()) return;
+            // GD tags the fade action in fadeOutStreak2 and cancels it in activateStreak.
+            if (!trail->m_drawStreak || trail->getActionByTag(8)) to->activateStreak();
+            if (!trail->m_drawStreak) return;
+
+            // Static B never steps its wave physics, so supply its stroke samples.
+            auto const position = from->getPosition();
+            if (s_static && !trail->m_currentPoint.equals(position)) {
+                trail->addPoint(position);
+            }
+            trail->m_currentPoint = position;
+            trail->updateStroke(dt);
+        }
+
         // Static objects only: level B is not simulated. It takes level A's
         // camera and activates the objects in view.
         void followStatically(PlayLayer* levelA, PlayLayer* levelB, float dt) {
@@ -307,6 +327,7 @@ namespace layoutfeed::level_overlay {
                 if (!from || !to) return;
                 copyPlayer(from, to);
                 to->updateStreaks(dt);
+                updateWaveTrail(from, to, dt);
             };
             followPlayer(levelA->m_player1, levelB->m_player1);
             if (b.m_isDualMode != a.m_isDualMode && levelB->m_player2) {
@@ -727,6 +748,8 @@ namespace layoutfeed::level_overlay {
 
         // Nested call of the hooked function: GD's own update for level B.
         levelB->update(dt);
+        updateWaveTrail(levelA->m_player1, levelB->m_player1, dt);
+        if (dualBoth(levelA, levelB)) updateWaveTrail(levelA->m_player2, levelB->m_player2, dt);
         ++s_ticks;
     }
 
@@ -742,7 +765,14 @@ namespace layoutfeed::level_overlay {
 
     void afterReset(PlayLayer* levelA) {
         auto* levelB = s_levelB.data();
-        if (!levelB || s_static || !s_started) return;
+        if (!levelB) return;
+        if (s_static) {
+            for (auto* player : {levelB->m_player1, levelB->m_player2}) {
+                if (player && player->m_waveTrail) player->m_waveTrail->reset();
+            }
+            return;
+        }
+        if (!s_started) return;
         LevelBScope scope(levelB);
         levelB->m_isPracticeMode = levelA->m_isPracticeMode;
         s_checkpoints.clear();
