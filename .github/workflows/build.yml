@@ -28,6 +28,8 @@ jobs:
           # so the layout must not change unnoticed. Update deliberately and
           # re-check that list.
           bindings-ref: a000cafb6bec509a258334faa6b2d4e23160a0f6
+          # Build the generator from the same revision as the bindings.
+          configure-args: -DSKIP_BUILDING_CODEGEN=OFF
           target: Win64
           build-config: RelWithDebInfo
           export-pdb: true
