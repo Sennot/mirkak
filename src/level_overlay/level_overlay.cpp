@@ -303,8 +303,17 @@ namespace layoutfeed::level_overlay {
             b.m_cameraAngle = a.m_cameraAngle;
             b.m_targetCameraAngle = a.m_targetCameraAngle;
 
-            place(levelA->m_player1, levelB->m_player1);
-            if (dualBoth(levelA, levelB)) place(levelA->m_player2, levelB->m_player2);
+            auto followPlayer = [dt](PlayerObject* from, PlayerObject* to) {
+                if (!from || !to) return;
+                copyPlayer(from, to);
+                to->updateStreaks(dt);
+            };
+            followPlayer(levelA->m_player1, levelB->m_player1);
+            if (b.m_isDualMode != a.m_isDualMode && levelB->m_player2) {
+                b.m_isDualMode = a.m_isDualMode;
+                levelB->m_player2->setVisible(b.m_isDualMode);
+            }
+            if (b.m_isDualMode) followPlayer(levelA->m_player2, levelB->m_player2);
 
             levelB->updateVisibility(dt);
 
@@ -362,11 +371,12 @@ namespace layoutfeed::level_overlay {
             callback(player);
         }
 
-        void hideLevelBExtras(PlayLayer* levelB, HiddenNodes& hidden) {
-            // Level A's players and interface are drawn instead.
+        void hideLevelBExtras(PlayLayer* levelB, HiddenNodes& hidden, bool drawPlayersFromA) {
             auto const hidePart = [&](CCNode* node) { hidden.hide(node); };
-            forEachPlayerPart(levelB->m_player1, hidePart);
-            forEachPlayerPart(levelB->m_player2, hidePart);
+            if (drawPlayersFromA) {
+                forEachPlayerPart(levelB->m_player1, hidePart);
+                forEachPlayerPart(levelB->m_player2, hidePart);
+            }
             hidden.hide(levelB->m_uiLayer);
             hidden.hide(levelB->m_progressBar);
             hidden.hide(levelB->m_percentageLabel);
@@ -379,9 +389,12 @@ namespace layoutfeed::level_overlay {
             for (auto* layer : {levelB->m_objectLayer, levelB->m_inShaderObjectLayer, levelB->m_aboveShaderObjectLayer}) {
                 if (!layer || !layer->getChildren()) continue;
                 for (auto* child : CCArrayExt<CCNode*>(layer->getChildren())) {
-                    if (typeinfo_cast<PlayerObject*>(child) || typeinfo_cast<CCMotionStreak*>(child) ||
+                    auto* player = typeinfo_cast<PlayerObject*>(child);
+                    if (typeinfo_cast<SimplePlayer*>(child) ||
+                        (player && player != levelB->m_player1 && player != levelB->m_player2) ||
+                        (drawPlayersFromA && (player || typeinfo_cast<CCMotionStreak*>(child) ||
                         typeinfo_cast<HardStreak*>(child) || typeinfo_cast<GJRobotSprite*>(child) ||
-                        typeinfo_cast<GJSpiderSprite*>(child) || typeinfo_cast<SimplePlayer*>(child)) {
+                        typeinfo_cast<GJSpiderSprite*>(child)))) {
                         hidden.hide(child);
                     }
                 }
@@ -573,7 +586,7 @@ namespace layoutfeed::level_overlay {
             log::info("[overlay dump] ===== end =====");
         }
 
-        std::vector<CCNode*> playerNodes(PlayLayer* levelA) {
+        std::vector<CCNode*> playerNodes(PlayLayer* levelA, bool includePlayers) {
             std::vector<CCNode*> nodes;
             auto const add = [&](CCNode* node) {
                 if (node && std::find(nodes.begin(), nodes.end(), node) == nodes.end()) nodes.push_back(node);
@@ -585,8 +598,10 @@ namespace layoutfeed::level_overlay {
                     }
                 }
             }
-            forEachPlayerPart(levelA->m_player1, add);
-            if (levelA->m_gameState.m_isDualMode) forEachPlayerPart(levelA->m_player2, add);
+            if (includePlayers) {
+                forEachPlayerPart(levelA->m_player1, add);
+                if (levelA->m_gameState.m_isDualMode) forEachPlayerPart(levelA->m_player2, add);
+            }
 
             // A node inside another listed node is drawn by its parent.
             std::vector<CCNode*> result;
@@ -881,9 +896,13 @@ namespace layoutfeed::level_overlay {
         // Same matrix discipline as CCDirector::drawScene and the layout pass.
         kmGLMatrixMode(KM_GL_MODELVIEW);
         kmGLPushMatrix();
+        // B cannot die or finish. Use A's own animation during those transitions.
+        bool const drawPlayersFromA = levelA->m_levelEndAnimationStarted ||
+            (levelA->m_player1 && levelA->m_player1->m_isDead) ||
+            (levelA->m_gameState.m_isDualMode && levelA->m_player2 && levelA->m_player2->m_isDead);
         {
             HiddenNodes hidden;
-            hideLevelBExtras(levelB, hidden);
+            hideLevelBExtras(levelB, hidden, drawPlayersFromA);
             if (s_dumpRequested) {
                 int budget = 400;
                 log::info("[overlay scan] ===== level B as drawn (level objects left out) =====");
@@ -894,7 +913,7 @@ namespace layoutfeed::level_overlay {
         }
 
         auto const map = buildMap(levelA.data(), levelB);
-        auto const players = playerNodes(levelA.data());
+        auto const players = playerNodes(levelA.data(), drawPlayersFromA);
         if (s_dumpRequested) {
             s_dumpRequested = false;
             dumpAll(levelA.data(), levelB, players);
