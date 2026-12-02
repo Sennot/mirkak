@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cmath>
+#include <deque>
 #include <string>
 #include <string_view>
 #include <typeinfo>
@@ -288,25 +290,40 @@ namespace layoutfeed::level_overlay {
             }
         }
 
-        // B can touch the ground and fade its wave trail while the real wave
-        // continues flying. Reactivate the native stroke after B's physics.
-        void updateWaveTrail(PlayerObject* from, PlayerObject* to, float dt) {
-            if (!from || !to || !from->m_isDart || !to->m_isDart || from->m_isDead ||
-                to->m_isHidden || !to->isVisible() || to->m_isDashing) return;
-            auto* trail = to->m_waveTrail;
-            if (!trail || !trail->isVisible()) return;
-            // GD tags the fade action in fadeOutStreak2 and cancels it in activateStreak.
-            if (!trail->m_drawStreak || trail->getActionByTag(8)) to->activateStreak();
-            if (!trail->m_drawStreak) return;
+        // A hidden wave may have no drawable HardStreak. Keep its actual path
+        // independently of the visibility and simulation of either trail.
+        struct WavePath {
+            struct Sample { CCPoint position; double distance; };
+            std::deque<Sample> samples;
+            Ref<CCDrawNode> fallback;
 
-            // Static B never steps its wave physics, so supply its stroke samples.
-            auto const position = from->getPosition();
-            if (s_static && !trail->m_currentPoint.equals(position)) {
-                trail->addPoint(position);
+            void sample(PlayerObject* player) {
+                if (!player || !player->m_isDart || player->m_isDead) {
+                    samples.clear();
+                    return;
+                }
+                auto const pos = player->getPosition();
+                double distance = 0.;
+                if (!samples.empty()) {
+                    auto const delta = pos - samples.back().position;
+                    auto const length = delta.getLength();
+                    if (length == 0.f) return;
+                    if (length > 120.f) samples.clear(); // teleport
+                    else {
+                        distance = samples.back().distance + length;
+                        if (samples.size() >= 2) {
+                            auto const prev = samples.back().position - samples[samples.size()-2].position;
+                            if (prev.dot(delta) > 0.f && std::abs(prev.cross(delta)) < .001f)
+                                samples.pop_back();
+                        }
+                    }
+                }
+                samples.push_back({pos, distance});
+                while (samples.size() > 2 && distance - samples[1].distance > 2048.)
+                    samples.pop_front();
             }
-            trail->m_currentPoint = position;
-            trail->updateStroke(dt);
-        }
+        };
+        std::array<WavePath, 2> s_wavePaths;
 
         // Static objects only: level B is not simulated. It takes level A's
         // camera and activates the objects in view.
@@ -327,7 +344,6 @@ namespace layoutfeed::level_overlay {
                 if (!from || !to) return;
                 copyPlayer(from, to);
                 to->updateStreaks(dt);
-                updateWaveTrail(from, to, dt);
             };
             followPlayer(levelA->m_player1, levelB->m_player1);
             if (b.m_isDualMode != a.m_isDualMode && levelB->m_player2) {
@@ -496,6 +512,37 @@ namespace layoutfeed::level_overlay {
             auto matrix = toMatrix(transform);
             kmGLMultMatrix(&matrix);
             node->visit();
+            kmGLPopMatrix();
+        }
+
+        void drawWavePath(WavePath& path, PlayerObject* from, PlayerObject* to,
+                          PlayLayer* levelA, PlayLayer* levelB, LayerMap const& map) {
+            if (!from || !from->m_isDart || !to || to->m_isHidden ||
+                !drawnByGame(to, levelB) || (to->m_mainLayer && !to->m_mainLayer->isVisible()) ||
+                !to->getOpacity()) return;
+            auto* realTrail = from->m_waveTrail;
+            if (realTrail && realTrail->m_nBufferCount > 0 && realTrail->getDisplayedOpacity() &&
+                drawnByGame(realTrail, levelA)) {
+                visitFromLevelA(realTrail, levelA, map);
+                return;
+            }
+
+            // Hide Player on A can clear its stroke completely. Draw the
+            // sampled path in B's world coordinates with B's player opacity.
+            if (path.samples.size() < 2 || !levelB->m_objectLayer) return;
+            if (!path.fallback) path.fallback = CCDrawNode::create();
+            auto* draw = path.fallback.data();
+            if (!draw) return;
+            draw->clear();
+            auto const color = to->m_waveTrail ? to->m_waveTrail->getColor() : to->getColor();
+            ccColor4F const tint{color.r / 255.f, color.g / 255.f, color.b / 255.f, to->getOpacity() / 255.f};
+            float const radius = 3.f * to->m_vehicleSize;
+            for (size_t i = 1; i < path.samples.size(); ++i)
+                draw->drawSegment(path.samples[i-1].position, path.samples[i].position, radius, tint);
+            kmGLPushMatrix();
+            auto matrix = toMatrix(levelB->m_objectLayer->nodeToWorldTransform());
+            kmGLMultMatrix(&matrix);
+            draw->visit();
             kmGLPopMatrix();
         }
 
@@ -728,6 +775,9 @@ namespace layoutfeed::level_overlay {
         }
         if (levelA->m_isPaused) return;
 
+        s_wavePaths[0].sample(levelA->m_player1);
+        s_wavePaths[1].sample(levelA->m_gameState.m_isDualMode ? levelA->m_player2 : nullptr);
+
         debug::CpuScope cpu(debug::Timer::LevelBSim);
         LevelBScope scope(levelB);
 
@@ -748,8 +798,6 @@ namespace layoutfeed::level_overlay {
 
         // Nested call of the hooked function: GD's own update for level B.
         levelB->update(dt);
-        updateWaveTrail(levelA->m_player1, levelB->m_player1, dt);
-        if (dualBoth(levelA, levelB)) updateWaveTrail(levelA->m_player2, levelB->m_player2, dt);
         ++s_ticks;
     }
 
@@ -766,6 +814,7 @@ namespace layoutfeed::level_overlay {
     void afterReset(PlayLayer* levelA) {
         auto* levelB = s_levelB.data();
         if (!levelB) return;
+        for (auto& path : s_wavePaths) path.samples.clear();
         if (s_static) {
             for (auto* player : {levelB->m_player1, levelB->m_player2}) {
                 if (player && player->m_waveTrail) player->m_waveTrail->reset();
@@ -886,6 +935,7 @@ namespace layoutfeed::level_overlay {
             exitGameNodes();
             s_levelB = nullptr;
         }
+        s_wavePaths = {};
         s_levelData = nullptr;
         s_levelA = nullptr;
         s_started = false;
@@ -933,6 +983,12 @@ namespace layoutfeed::level_overlay {
         {
             HiddenNodes hidden;
             hideLevelBExtras(levelB, hidden, drawPlayersFromA);
+            if (!drawPlayersFromA) {
+                if (levelA->m_player1 && levelA->m_player1->m_isDart && levelB->m_player1)
+                    hidden.hide(levelB->m_player1->m_waveTrail);
+                if (dualBoth(levelA.data(), levelB) && levelA->m_player2->m_isDart)
+                    hidden.hide(levelB->m_player2->m_waveTrail);
+            }
             if (s_dumpRequested) {
                 int budget = 400;
                 log::info("[overlay scan] ===== level B as drawn (level objects left out) =====");
@@ -943,6 +999,11 @@ namespace layoutfeed::level_overlay {
         }
 
         auto const map = buildMap(levelA.data(), levelB);
+        if (!drawPlayersFromA) {
+            drawWavePath(s_wavePaths[0], levelA->m_player1, levelB->m_player1, levelA.data(), levelB, map);
+            if (dualBoth(levelA.data(), levelB))
+                drawWavePath(s_wavePaths[1], levelA->m_player2, levelB->m_player2, levelA.data(), levelB, map);
+        }
         auto const players = playerNodes(levelA.data(), drawPlayersFromA);
         if (s_dumpRequested) {
             s_dumpRequested = false;
