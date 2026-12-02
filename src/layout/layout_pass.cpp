@@ -5,6 +5,7 @@
 #include "layout_renderer.hpp"
 #include "object_roles.hpp"
 #include "../debug.hpp"
+#include "../overlay/wave_trail.hpp"
 #include "../settings.hpp"
 
 #include <Geode/cocos/platform/win32/CCGL.h>
@@ -221,6 +222,7 @@ namespace layoutfeed::pass {
         debug::GpuScope gpu(debug::Timer::Layout);
 
         PassScope scope(layer);
+        wave_trail::Pass trails(layer, layer, settings::alwaysShowPlayer() && !layer->m_levelEndAnimationStarted);
 
         GLfloat clear[4]{};
         glGetFloatv(GL_COLOR_CLEAR_VALUE, clear);

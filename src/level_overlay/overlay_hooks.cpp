@@ -5,6 +5,7 @@
 // level B's call skips every hook of every mod (including the ones that count
 // clicks, attempts, frames and checkpoints).
 #include "level_overlay.hpp"
+#include "../overlay/wave_trail.hpp"
 
 #include <Geode/Geode.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
@@ -57,6 +58,7 @@ namespace layoutfeed {
         }
 
         void resetLevel() override {
+            if (!level_overlay::inLevelB()) wave_trail::reset();
             PlayLayer::resetLevel();
             if (level_overlay::isLevelA(this)) level_overlay::afterReset(this);
         }
@@ -95,13 +97,11 @@ namespace layoutfeed {
 
         void update(float dt) override {
             auto* levelA = level_overlay::drivenBy(this);
-            if (!levelA) {
-                GJBaseGameLayer::update(dt);
-                return;
-            }
-            level_overlay::beforeUpdate(levelA);
+            if (levelA) level_overlay::beforeUpdate(levelA);
             GJBaseGameLayer::update(dt);
-            level_overlay::afterUpdate(levelA, dt);
+            if (!level_overlay::inLevelB() && this == PlayLayer::get())
+                wave_trail::sample(static_cast<PlayLayer*>(this));
+            if (levelA) level_overlay::afterUpdate(levelA, dt);
         }
     };
 
@@ -128,6 +128,7 @@ namespace layoutfeed {
     // Quitting level A releases level B (both are owned by this mod).
     class $modify(LevelOverlayQuit, PlayLayer) {
         void onQuit() {
+            if (!level_overlay::inLevelB()) wave_trail::reset();
             if (level_overlay::isLevelA(this)) level_overlay::release("level quit");
             PlayLayer::onQuit();
         }

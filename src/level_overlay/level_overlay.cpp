@@ -2,6 +2,7 @@
 
 #include "../debug.hpp"
 #include "../overlay/player_overlay.hpp"
+#include "../overlay/wave_trail.hpp"
 #include "../overlay/render_pass.hpp"
 #include "../settings.hpp"
 #include "vanilla.hpp"
@@ -11,8 +12,6 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
-#include <cmath>
-#include <deque>
 #include <string>
 #include <string_view>
 #include <typeinfo>
@@ -290,41 +289,6 @@ namespace layoutfeed::level_overlay {
             }
         }
 
-        // A hidden wave may have no drawable HardStreak. Keep its physics path
-        // independently of the visibility and simulation of either trail.
-        struct WavePath {
-            struct Sample { CCPoint position; double distance; };
-            std::deque<Sample> samples;
-            Ref<CCDrawNode> stroke;
-
-            void sample(PlayerObject* player) {
-                if (!player || !player->m_isDart || player->m_isDead) {
-                    samples.clear();
-                    return;
-                }
-                auto const pos = player->m_position;
-                double distance = 0.;
-                if (!samples.empty()) {
-                    auto const delta = pos - samples.back().position;
-                    auto const length = delta.getLength();
-                    if (length == 0.f) return;
-                    if (length > 120.f) samples.clear(); // teleport
-                    else {
-                        distance = samples.back().distance + length;
-                        if (samples.size() >= 2) {
-                            auto const prev = samples.back().position - samples[samples.size()-2].position;
-                            if (prev.dot(delta) > 0.f && std::abs(prev.cross(delta)) < .001f)
-                                samples.pop_back();
-                        }
-                    }
-                }
-                samples.push_back({pos, distance});
-                while (samples.size() > 2 && distance - samples[1].distance > 2048.)
-                    samples.pop_front();
-            }
-        };
-        std::array<WavePath, 2> s_wavePaths;
-
         // Static objects only: level B is not simulated. It takes level A's
         // camera and activates the objects in view.
         void followStatically(PlayLayer* levelA, PlayLayer* levelB, float dt) {
@@ -513,49 +477,6 @@ namespace layoutfeed::level_overlay {
             kmGLMultMatrix(&matrix);
             node->visit();
             kmGLPopMatrix();
-        }
-
-        // A's native HardStreak can retain vertices after Hide Player has
-        // faded it out. Use only the recorded physics positions for geometry.
-        void prepareWavePath(WavePath& path, PlayerObject* player, bool playingWave, HiddenNodes& hidden) {
-            if (path.stroke) path.stroke->setVisible(false);
-            if (!playingWave || !player) return;
-            hidden.hide(player->m_waveTrail);
-            if (player->m_isHidden || !player->isVisible() || !player->getOpacity() ||
-                path.samples.size() < 2) return;
-
-            // Positions are in the player's parent space. Place the draw node
-            // immediately below the player's branch, outside any sprite batch.
-            CCNode* branch = player;
-            auto* parent = branch->getParent();
-            auto transform = CCAffineTransformIdentity;
-            while (typeinfo_cast<CCSpriteBatchNode*>(parent)) {
-                transform = CCAffineTransformConcat(transform, parent->nodeToParentTransform());
-                branch = parent;
-                parent = branch->getParent();
-            }
-            if (!parent) return;
-            if (!path.stroke) path.stroke = CCDrawNode::create();
-            auto* stroke = path.stroke.data();
-            if (!stroke) return;
-            int const order = branch->getZOrder() - 1;
-            if (stroke->getParent() != parent) {
-                if (stroke->getParent()) stroke->removeFromParentAndCleanup(false);
-                parent->addChild(stroke, order);
-            } else if (stroke->getZOrder() != order) {
-                parent->reorderChild(stroke, order);
-            }
-            stroke->clear();
-            auto const color = player->m_waveTrail ? player->m_waveTrail->getColor() : player->getColor();
-            ccColor4F const tint{color.r / 255.f, color.g / 255.f, color.b / 255.f, player->getOpacity() / 255.f};
-            float const radius = 3.f * player->m_vehicleSize;
-            auto previous = CCPointApplyAffineTransform(path.samples.front().position, transform);
-            for (size_t i = 1; i < path.samples.size(); ++i) {
-                auto const next = CCPointApplyAffineTransform(path.samples[i].position, transform);
-                stroke->drawSegment(previous, next, radius, tint);
-                previous = next;
-            }
-            stroke->setVisible(true);
         }
 
         bool hasAncestorIn(CCNode* node, std::vector<CCNode*> const& nodes) {
@@ -787,9 +708,6 @@ namespace layoutfeed::level_overlay {
         }
         if (levelA->m_isPaused) return;
 
-        s_wavePaths[0].sample(levelA->m_player1);
-        s_wavePaths[1].sample(levelA->m_gameState.m_isDualMode ? levelA->m_player2 : nullptr);
-
         debug::CpuScope cpu(debug::Timer::LevelBSim);
         LevelBScope scope(levelB);
 
@@ -826,7 +744,6 @@ namespace layoutfeed::level_overlay {
     void afterReset(PlayLayer* levelA) {
         auto* levelB = s_levelB.data();
         if (!levelB) return;
-        for (auto& path : s_wavePaths) path.samples.clear();
         if (s_static) {
             for (auto* player : {levelB->m_player1, levelB->m_player2}) {
                 if (player && player->m_waveTrail) player->m_waveTrail->reset();
@@ -947,7 +864,6 @@ namespace layoutfeed::level_overlay {
             exitGameNodes();
             s_levelB = nullptr;
         }
-        s_wavePaths = {};
         s_levelData = nullptr;
         s_levelA = nullptr;
         s_started = false;
@@ -995,11 +911,7 @@ namespace layoutfeed::level_overlay {
         {
             HiddenNodes hidden;
             hideLevelBExtras(levelB, hidden, drawPlayersFromA);
-            prepareWavePath(s_wavePaths[0], levelB->m_player1,
-                !drawPlayersFromA && levelA->m_player1 && levelA->m_player1->m_isDart, hidden);
-            prepareWavePath(s_wavePaths[1], levelB->m_player2,
-                !drawPlayersFromA && dualBoth(levelA.data(), levelB) &&
-                levelA->m_player2 && levelA->m_player2->m_isDart, hidden);
+            wave_trail::Pass trails(levelA.data(), levelB, !drawPlayersFromA);
             if (s_dumpRequested) {
                 int budget = 400;
                 log::info("[overlay scan] ===== level B as drawn (level objects left out) =====");
