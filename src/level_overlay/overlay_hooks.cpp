@@ -99,8 +99,10 @@ namespace layoutfeed {
             auto* levelA = level_overlay::drivenBy(this);
             if (levelA) level_overlay::beforeUpdate(levelA);
             GJBaseGameLayer::update(dt);
-            if (!level_overlay::inLevelB() && this == PlayLayer::get())
-                wave_trail::sample(static_cast<PlayLayer*>(this));
+            if (!level_overlay::inLevelB()) {
+                auto* playing = PlayLayer::get();
+                if (static_cast<GJBaseGameLayer*>(this) == playing) wave_trail::sample(playing);
+            }
             if (levelA) level_overlay::afterUpdate(levelA, dt);
         }
     };
