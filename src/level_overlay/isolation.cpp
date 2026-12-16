@@ -791,6 +791,9 @@ namespace layoutfeed {
     // mutate it directly, bypassing the higher-level PlayLayer audio guards.
     // Keep the real level's channels untouched while B executes.
     class $modify(LevelBIsolationAudio, FMODAudioEngine) {
+        // Preserve the inherited inline one-argument overload for Geode's generated resolver.
+        using FMODAudioEngine::stopChannel;
+
         static void onModify(auto& self) {
             outermost(self, {"FMODAudioEngine::stopAllMusic", "FMODAudioEngine::stopAllEffects", "FMODAudioEngine::clearAllAudio", "FMODAudioEngine::fadeOutMusic", "FMODAudioEngine::fadeInMusic", "FMODAudioEngine::fadeMusic", "FMODAudioEngine::stopAndRemoveMusic", "FMODAudioEngine::stopMusicNotInSet", "FMODAudioEngine::setMusicTimeMS", "FMODAudioEngine::loadAudioState", "FMODAudioEngine::setChannelVolume", "FMODAudioEngine::setChannelVolumeMod", "FMODAudioEngine::setChannelPitch", "FMODAudioEngine::updateChannel"});
         }
