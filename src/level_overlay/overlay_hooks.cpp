@@ -37,7 +37,7 @@ namespace layoutfeed {
     class $modify(LevelOverlayDrivePlayLayer, PlayLayer) {
         static void onModify(auto& self) {
             innermost(self, {
-                "PlayLayer::init", "PlayLayer::startGame", "PlayLayer::resetLevel", "PlayLayer::createCheckpoint",
+                "PlayLayer::init", "PlayLayer::startGame", "PlayLayer::resetLevel", "PlayLayer::resetLevelFromStart", "PlayLayer::createCheckpoint",
                 "PlayLayer::storeCheckpoint", "PlayLayer::removeCheckpoint", "PlayLayer::removeAllCheckpoints",
                 "PlayLayer::togglePracticeMode",
             });
@@ -57,10 +57,23 @@ namespace layoutfeed {
             if (level_overlay::isLevelA(this)) level_overlay::afterStart(this);
         }
 
+        struct Fields { unsigned fullResetDepth = 0; };
+
         void resetLevel() override {
             if (!level_overlay::inLevelB()) wave_trail::reset();
             PlayLayer::resetLevel();
-            if (level_overlay::isLevelA(this)) level_overlay::afterReset(this);
+            if (level_overlay::isLevelA(this) && !m_fields->fullResetDepth) level_overlay::afterReset(this);
+        }
+
+        void resetLevelFromStart() {
+            if (!level_overlay::isLevelA(this)) {
+                PlayLayer::resetLevelFromStart();
+                return;
+            }
+            ++m_fields->fullResetDepth;
+            wave_trail::reset();
+            PlayLayer::resetLevelFromStart();
+            if (--m_fields->fullResetDepth == 0) level_overlay::afterReset(this, true);
         }
 
         CheckpointObject* createCheckpoint() {

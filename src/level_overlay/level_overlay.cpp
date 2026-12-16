@@ -33,6 +33,7 @@ namespace layoutfeed::level_overlay {
         // Chosen when level B is loaded; the setting applies from the next level.
         bool s_static = false;
         bool s_started = false;
+        Ref<StartPosObject> s_syntheticStart;
         bool s_loggedFirstDraw = false;
         std::uint64_t s_ticks = 0;
         std::uint64_t s_draws = 0;
@@ -256,6 +257,70 @@ namespace layoutfeed::level_overlay {
             if (dualBoth(levelA, levelB)) copyPlayer(levelA->m_player2, levelB->m_player2);
         }
 
+        // Use B's own start-position object when available. Otherwise create
+        // a private native StartPos with A's position and gameplay settings.
+        // Never install a pointer to an object owned by A into B.
+        bool syncStartPosition(PlayLayer* levelA, PlayLayer* levelB) {
+            auto* source = levelA->m_startPosObject;
+            auto* previous = levelB->m_startPosObject;
+            if (!source) {
+                levelB->setActiveStartPosObject(nullptr);
+                s_syntheticStart = nullptr;
+                return previous != nullptr;
+            }
+            auto const pos = source->getStartPos();
+            StartPosObject* match = nullptr;
+            float best = 1.f;
+            if (auto* list = levelB->m_startPosObjects) {
+                for (auto* candidate : CCArrayExt<StartPosObject*>(list)) {
+                    if (!candidate || !candidate->m_startSettings || candidate->m_startSettings->m_disableStartPos) continue;
+                    auto const delta = candidate->getStartPos() - pos;
+                    auto const distance = delta.x * delta.x + delta.y * delta.y;
+                    if (distance <= best) { best = distance; match = candidate; }
+                }
+            }
+            if (match) {
+                levelB->setActiveStartPosObject(match);
+                s_syntheticStart = nullptr;
+                return previous != match;
+            }
+
+            if (!source->m_startSettings) {
+                log::warn("Level Overlay: active StartPos has no settings; cannot mirror it");
+                return false;
+            }
+            if (!s_syntheticStart) {
+                auto* object = typeinfo_cast<StartPosObject*>(GameObject::createWithKey(31));
+                if (!object) return false;
+                object->firstSetup();
+                object->customSetup();
+                if (!object->m_startSettings) return false;
+                s_syntheticStart = object;
+            }
+            auto* object = s_syntheticStart.data();
+            auto const old = object->getStartPos();
+            bool const changed = previous != object || old.x != pos.x || old.y != pos.y;
+            object->setPosition(pos);
+            object->setStartPos(pos);
+            auto const* from = source->m_startSettings;
+            auto* to = object->m_startSettings;
+            to->m_startMode = from->m_startMode;
+            to->m_startSpeed = from->m_startSpeed;
+            to->m_startMini = from->m_startMini;
+            to->m_startDual = from->m_startDual;
+            to->m_isFlipped = from->m_isFlipped;
+            to->m_mirrorMode = from->m_mirrorMode;
+            to->m_reverseGameplay = from->m_reverseGameplay;
+            to->m_rotateGameplay = from->m_rotateGameplay;
+            to->m_targetChannel = from->m_targetChannel;
+            to->m_targetOrder = from->m_targetOrder;
+            to->m_yVelocity = from->m_yVelocity;
+            to->m_freeMode = from->m_freeMode;
+            to->m_resetCamera = from->m_resetCamera;
+            levelB->setActiveStartPosObject(object);
+            return changed;
+        }
+
         void copyTransform(CCNode* from, CCNode* to) {
             to->setPosition(from->getPosition());
             to->setScaleX(from->getScaleX());
@@ -372,6 +437,37 @@ namespace layoutfeed::level_overlay {
             callback(player);
         }
 
+        // Avoid pulling A's level geometry into the overlay when preserving UI.
+        bool worldBranch(CCNode* node, PlayLayer* layer) {
+            std::array<CCNode*, 12> world{
+                layer->m_objectLayer, layer->m_inShaderObjectLayer, layer->m_aboveShaderObjectLayer,
+                layer->m_objectParent, layer->m_inShaderParent, layer->m_aboveShaderParent,
+                layer->m_shaderLayer, layer->m_background, layer->m_groundLayer,
+                layer->m_groundLayer2, layer->m_middleground, layer->m_player1
+            };
+            for (auto* root : world) {
+                for (auto* up = root; up && up != layer; up = up->getParent()) {
+                    if (node == up) return true;
+                }
+            }
+            return node == layer->m_player2 || typeinfo_cast<GameObject*>(node) ||
+                typeinfo_cast<CCSpriteBatchNode*>(node);
+        }
+
+        bool hasUiContent(CCNode* node, int depth = 0) {
+            if (!node || depth > 5 || typeinfo_cast<GameObject*>(node) ||
+                typeinfo_cast<CCSpriteBatchNode*>(node) || typeinfo_cast<PlayerObject*>(node) ||
+                typeinfo_cast<CCParticleSystem*>(node)) return false;
+            if (typeinfo_cast<CCLabelProtocol*>(node) || typeinfo_cast<CCMenu*>(node) ||
+                std::string_view(node->getID()).find('/') != std::string_view::npos) return true;
+            if (auto* children = node->getChildren()) {
+                for (auto* child : CCArrayExt<CCNode*>(children)) {
+                    if (hasUiContent(child, depth + 1)) return true;
+                }
+            }
+            return false;
+        }
+
         void hideLevelBExtras(PlayLayer* levelB, HiddenNodes& hidden, bool drawPlayersFromA) {
             auto const hidePart = [&](CCNode* node) { hidden.hide(node); };
             if (drawPlayersFromA) {
@@ -406,11 +502,9 @@ namespace layoutfeed::level_overlay {
             if (auto* children = levelB->getChildren()) {
                 for (auto* child : CCArrayExt<CCNode*>(children)) {
                     if (!child) continue;
-                    auto const id = std::string_view(child->getID());
-                    // SimplePlayer: icons some mods add to the current PlayLayer
-                    // (level B while its code runs) and only remove from level A.
-                    if (typeinfo_cast<CCLabelProtocol*>(child) || typeinfo_cast<SimplePlayer*>(child) ||
-                        id.find('/') != std::string_view::npos) {
+                    // Keep B's world but suppress duplicate interface containers.
+                    if (!worldBranch(child, levelB) &&
+                        (typeinfo_cast<SimplePlayer*>(child) || hasUiContent(child))) {
                         hidden.hide(child);
                     }
                 }
@@ -586,6 +680,35 @@ namespace layoutfeed::level_overlay {
             log::info("[overlay dump] ===== end =====");
         }
 
+        std::vector<CCNode*> interfaceNodes(PlayLayer* levelA) {
+            std::vector<CCNode*> nodes{
+                levelA->m_uiLayer, levelA->m_progressBar, levelA->m_percentageLabel,
+                levelA->m_attemptLabel, levelA->m_infoLabel, levelA->m_statusLabel,
+            };
+            auto add = [&](CCNode* node) {
+                if (node && std::find(nodes.begin(), nodes.end(), node) == nodes.end()) nodes.push_back(node);
+            };
+            if (auto* children = levelA->getChildren()) {
+                for (auto* child : CCArrayExt<CCNode*>(children)) {
+                    if (child && !worldBranch(child, levelA) && hasUiContent(child)) add(child);
+                }
+            }
+            // Some mods attach their labels to the object layer instead of UILayer.
+            // Only inspect direct children, never traverse GD's object batches.
+            for (auto* layer : {levelA->m_objectLayer, levelA->m_inShaderObjectLayer, levelA->m_aboveShaderObjectLayer}) {
+                if (!layer || !layer->getChildren()) continue;
+                for (auto* child : CCArrayExt<CCNode*>(layer->getChildren())) {
+                    if (child && child != player_overlay::root() && !worldBranch(child, levelA) &&
+                        hasUiContent(child)) add(child);
+                }
+            }
+            std::vector<CCNode*> roots;
+            for (auto* node : nodes) {
+                if (node && !hasAncestorIn(node, nodes)) roots.push_back(node);
+            }
+            return roots;
+        }
+
         std::vector<CCNode*> playerNodes(PlayLayer* levelA, bool includePlayers) {
             std::vector<CCNode*> nodes;
             auto const add = [&](CCNode* node) {
@@ -720,6 +843,7 @@ namespace layoutfeed::level_overlay {
             // Level A started without going through its startGame hook.
             if (!levelA->m_started) return;
             s_started = true;
+            if (syncStartPosition(levelA, levelB)) levelB->resetLevelFromStart();
             if (!levelB->m_started) levelB->startGame();
             copyPlayers(levelA, levelB);
             LF_DEBUG("Level Overlay: level B started late, with level A's first update");
@@ -735,12 +859,15 @@ namespace layoutfeed::level_overlay {
         if (!levelB || s_static || s_started) return;
         LevelBScope scope(levelB);
         s_started = true;
+        if (syncStartPosition(levelA, levelB)) levelB->resetLevelFromStart();
         if (!levelB->m_started) levelB->startGame();
         copyPlayers(levelA, levelB);
+        levelB->updateVisibility(0.f);
+        levelB->updateCamera(0.f);
         LF_DEBUG("Level Overlay: level B started with level A");
     }
 
-    void afterReset(PlayLayer* levelA) {
+    void afterReset(PlayLayer* levelA, bool fromStart) {
         auto* levelB = s_levelB.data();
         if (!levelB) return;
         if (s_static) {
@@ -751,6 +878,7 @@ namespace layoutfeed::level_overlay {
         }
         if (!s_started) return;
         LevelBScope scope(levelB);
+        bool const changed = syncStartPosition(levelA, levelB);
         levelB->m_isPracticeMode = levelA->m_isPracticeMode;
         s_checkpoints.clear();
         // Leaving practice mode: level A restarts from the beginning, so must B.
@@ -759,8 +887,19 @@ namespace layoutfeed::level_overlay {
             levelB->removeAllCheckpoints();
         }
         // Nested call of the hooked function: GD's own reset for level B.
-        levelB->resetLevel();
+        if (fromStart || changed) {
+            if (hasCheckpoints(levelB)) levelB->removeAllCheckpoints();
+            levelB->resetLevelFromStart();
+        } else {
+            levelB->resetLevel();
+        }
         copyPlayers(levelA, levelB);
+        // Refresh visibility and camera now, not after a frame simulated with
+        // the old start position. B retains its own camera-trigger state.
+        if (fromStart || changed || levelA->m_startPosObject) {
+            levelB->updateVisibility(0.f);
+            levelB->updateCamera(0.f);
+        }
         LF_DEBUG("Level Overlay: level B reset with level A (practice {}, {} / {} checkpoints)",
                  levelA->m_isPracticeMode,
                  levelA->m_checkpointArray ? levelA->m_checkpointArray->count() : 0u,
@@ -863,6 +1002,7 @@ namespace layoutfeed::level_overlay {
             exitGameNodes();
             s_levelB = nullptr;
         }
+        s_syntheticStart = nullptr;
         s_levelData = nullptr;
         s_levelA = nullptr;
         s_started = false;
@@ -936,13 +1076,10 @@ namespace layoutfeed::level_overlay {
 
         // Level A's interface: pause button, progress bar, percentage,
         // attempt counter.
-        std::vector<CCNode*> uiNodes{
-            levelA->m_uiLayer, levelA->m_progressBar, levelA->m_percentageLabel,
-            levelA->m_attemptLabel, levelA->m_infoLabel, levelA->m_statusLabel,
-        };
-        for (auto* node : uiNodes) {
-            if (node && !hasAncestorIn(node, uiNodes)) visitFromLevelA(node, levelA.data(), map);
-        }
+        auto const uiNodes = interfaceNodes(levelA.data());
+        // Interface stays in A's original screen coordinates, not B's camera.
+        LayerMap const screenMap{};
+        for (auto* node : uiNodes) visitFromLevelA(node, levelA.data(), screenMap);
 
         // Pause menu, end screen and popups sit above the level in the scene.
         if (auto* children = scene->getChildren()) {

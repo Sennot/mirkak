@@ -68,7 +68,7 @@ namespace layoutfeed {
                 "PlayLayer::toggleMusicInPractice", "PlayLayer::storeCheckpoint",
                 "PlayLayer::postUpdate", "PlayLayer::updateVisibility", "PlayLayer::addObject",
                 "PlayLayer::setupHasCompleted", "PlayLayer::createCheckpoint", "PlayLayer::loadFromCheckpoint",
-                "PlayLayer::resetLevel", "PlayLayer::removeCheckpoint", "PlayLayer::removeAllCheckpoints",
+                "PlayLayer::resetLevel", "PlayLayer::resetLevelFromStart", "PlayLayer::removeCheckpoint", "PlayLayer::removeAllCheckpoints",
                 "PlayLayer::startGame", "PlayLayer::updateAttempts", "PlayLayer::updateProgressbar",
                 "PlayLayer::updateTestModeLabel", "PlayLayer::toggleProgressbar", "PlayLayer::getCurrentPercent",
                 "PlayLayer::spawnCircle", "PlayLayer::updateTimeWarp", "PlayLayer::updateInfoLabel",
@@ -177,6 +177,11 @@ namespace layoutfeed {
         void resetLevel() override {
             LF_LEVEL_B_DIRECT(void, "PlayLayer::resetLevel", static_cast<PlayLayer*>(this))
             PlayLayer::resetLevel();
+        }
+
+        void resetLevelFromStart() {
+            LF_LEVEL_B_DIRECT(void, "PlayLayer::resetLevelFromStart", static_cast<PlayLayer*>(this))
+            PlayLayer::resetLevelFromStart();
         }
 
         void removeCheckpoint(bool first) {

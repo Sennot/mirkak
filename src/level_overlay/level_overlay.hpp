@@ -40,7 +40,7 @@ namespace layoutfeed::level_overlay {
 
     // Level A events repeated on level B.
     void afterStart(PlayLayer* levelA);
-    void afterReset(PlayLayer* levelA);
+    void afterReset(PlayLayer* levelA, bool fromStart = false);
     void afterCreateCheckpoint(PlayLayer* levelA, CheckpointObject* checkpoint);
     void afterStoreCheckpoint(PlayLayer* levelA, CheckpointObject* checkpoint);
     void afterRemoveCheckpoint(PlayLayer* levelA, bool first);
