@@ -372,7 +372,7 @@ namespace layoutfeed::level_overlay {
             auto followPlayer = [dt](PlayerObject* from, PlayerObject* to) {
                 if (!from || !to) return;
                 copyPlayer(from, to);
-                to->updateStreaks(dt);
+                if (dt > 0.f) to->updateStreaks(dt);
             };
             followPlayer(levelA->m_player1, levelB->m_player1);
             if (b.m_isDualMode != a.m_isDualMode && levelB->m_player2) {
@@ -488,6 +488,7 @@ namespace layoutfeed::level_overlay {
                 for (auto* child : CCArrayExt<CCNode*>(layer->getChildren())) {
                     auto* player = typeinfo_cast<PlayerObject*>(child);
                     if (typeinfo_cast<SimplePlayer*>(child) ||
+                        (!worldBranch(child, levelB) && hasUiContent(child)) ||
                         (player && player != levelB->m_player1 && player != levelB->m_player2) ||
                         (drawPlayersFromA && (player || typeinfo_cast<CCMotionStreak*>(child) ||
                         typeinfo_cast<HardStreak*>(child) || typeinfo_cast<GJRobotSprite*>(child) ||
@@ -874,6 +875,8 @@ namespace layoutfeed::level_overlay {
             for (auto* player : {levelB->m_player1, levelB->m_player2}) {
                 if (player && player->m_waveTrail) player->m_waveTrail->reset();
             }
+            LevelBScope scope(levelB);
+            followStatically(levelA, levelB, 0.f);
             return;
         }
         if (!s_started) return;

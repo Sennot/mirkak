@@ -1,4 +1,10 @@
 # Changelog
+## v2.4.1 (experimental)
+- Level Overlay preserves additional labels and HUD containers from the active level.
+- Mirror native StartPos selection and full reset, including a private fallback StartPos for levels without a matching object.
+- Refresh overlay camera and visibility on StartPos resets; static mode follows the active camera immediately.
+- Native StartPos reconstruction is not a replay of earlier inputs; runtime testing required.
+
 ## v2.4.0 (experimental GD 2.2091 port)
 - Target Geometry Dash 2.2091 and Geode 6.1.0 on Windows x64.
 - Remove trajectory prediction, fake players, prediction physics and state snapshots from the active mod.
