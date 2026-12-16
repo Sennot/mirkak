@@ -1,4 +1,9 @@
 # Changelog
+## v2.4.2 (experimental)
+- Level Overlay uses the real scene visit with the active level world replaced, rather than manually drawing a list of HUD nodes.
+- Guard shared FMOD audio mutations while the secondary level runs, including full reset and start position changes.
+- Runtime verification pending.
+
 ## v2.4.1 (experimental)
 - Level Overlay preserves additional labels and HUD containers from the active level.
 - Mirror native StartPos selection and full reset, including a private fallback StartPos for levels without a matching object.

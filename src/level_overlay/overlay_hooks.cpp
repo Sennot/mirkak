@@ -103,6 +103,17 @@ namespace layoutfeed {
         }
     };
 
+    class $modify(LevelOverlaySceneVisit, GJBaseGameLayer) {
+        static void onModify(auto& self) {
+            (void)self.setHookPriority("GJBaseGameLayer::visit", Priority::FirstPre);
+        }
+
+        void visit() override {
+            if (level_overlay::visitWithOverlay(this, [this] { GJBaseGameLayer::visit(); })) return;
+            GJBaseGameLayer::visit();
+        }
+    };
+
     class $modify(LevelOverlayDriveBaseLayer, GJBaseGameLayer) {
         static void onModify(auto& self) {
             innermost(self, {"GJBaseGameLayer::update"});

@@ -35,6 +35,8 @@ namespace layoutfeed::level_overlay {
         bool s_started = false;
         Ref<StartPosObject> s_syntheticStart;
         bool s_loggedFirstDraw = false;
+        bool s_scenePass = false;
+        bool s_worldDrawn = false;
         std::uint64_t s_ticks = 0;
         std::uint64_t s_draws = 0;
         std::uint64_t s_presses = 0;
@@ -1027,25 +1029,13 @@ namespace layoutfeed::level_overlay {
         if (s_levelB) s_dumpRequested = true;
     }
 
-    void render() {
+    bool visitWithOverlay(GJBaseGameLayer* layer, std::function<void()> const& originalVisit) {
+        if (!s_scenePass || s_worldDrawn || inLevelB() || !isLevelA(layer)) return false;
         auto levelA = s_levelA.lock();
         auto* levelB = s_levelB.data();
-        auto* director = CCDirector::sharedDirector();
-        auto* scene = director->getRunningScene();
-        if (!levelA || !levelB || !scene) return;
+        if (!levelA || !levelB) return false;
+        s_worldDrawn = true;
 
-        debug::CpuScope cpu(debug::Timer::LevelB);
-        debug::GpuScope gpu(debug::Timer::LevelB);
-
-        GLfloat clear[4]{};
-        glGetFloatv(GL_COLOR_CLEAR_VALUE, clear);
-        glClearColor(0.f, 0.f, 0.f, 1.f);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        glClearColor(clear[0], clear[1], clear[2], clear[3]);
-
-        // Same matrix discipline as CCDirector::drawScene and the layout pass.
-        kmGLMatrixMode(KM_GL_MODELVIEW);
-        kmGLPushMatrix();
         // B cannot die or finish. Use A's own animation during those transitions.
         bool const drawPlayersFromA = levelA->m_levelEndAnimationStarted ||
             (levelA->m_player1 && levelA->m_player1->m_isDead) ||
@@ -1077,35 +1067,70 @@ namespace layoutfeed::level_overlay {
             visitFromLevelA(root, levelA.data(), map);
         }
 
-        // Level A's interface: pause button, progress bar, percentage,
-        // attempt counter.
+        // Keep the original visit chain and the complete scene tree. Only A's
+        // world branches are masked while its native visit runs; this lets
+        // mod-provided UI, menus and custom drawing hooks run normally.
+        // Nodes that live inside a masked world branch get a fallback visit
+        // after visibility is restored (never draw a visible HUD twice).
         auto const uiNodes = interfaceNodes(levelA.data());
-        // Interface stays in A's original screen coordinates, not B's camera.
-        LayerMap const screenMap{};
-        for (auto* node : uiNodes) visitFromLevelA(node, levelA.data(), screenMap);
-
-        // Pause menu, end screen and popups sit above the level in the scene.
-        if (auto* children = scene->getChildren()) {
-            auto above = false;
-            for (auto* child : CCArrayExt<CCNode*>(children)) {
-                if (child == levelA.data()) {
-                    above = true;
-                    continue;
+        std::vector<CCNode*> maskedUi;
+        {
+            HiddenNodes hidden;
+            if (auto* children = levelA->getChildren()) {
+                for (auto* child : CCArrayExt<CCNode*>(children)) {
+                    if (child && worldBranch(child, levelA.data())) hidden.hide(child);
                 }
-                if (above && child) child->visit();
             }
+            for (auto* node : uiNodes) {
+                if (!drawnByGame(node, levelA.data())) maskedUi.push_back(node);
+            }
+            // A's shader must not composite its hidden world over B.
+            auto* shader = levelA->m_shaderLayer;
+            auto const usesShaders = shader && shader->m_state.m_usesShaders;
+            if (shader) shader->m_state.m_usesShaders = false;
+            originalVisit();
+            if (shader) shader->m_state.m_usesShaders = usesShaders;
         }
+        LayerMap const screenMap{};
+        for (auto* node : maskedUi) visitFromLevelA(node, levelA.data(), screenMap);
+        return true;
+    }
+
+    void render() {
+        auto levelA = s_levelA.lock();
+        auto* levelB = s_levelB.data();
+        auto* director = CCDirector::sharedDirector();
+        auto* scene = director->getRunningScene();
+        if (!levelA || !levelB || !scene || s_scenePass) return;
+
+        debug::CpuScope cpu(debug::Timer::LevelB);
+        debug::GpuScope gpu(debug::Timer::LevelB);
+        GLfloat clear[4]{};
+        glGetFloatv(GL_COLOR_CLEAR_VALUE, clear);
+        glClearColor(0.f, 0.f, 0.f, 1.f);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        glClearColor(clear[0], clear[1], clear[2], clear[3]);
+
+        // Just like the ordinary Layout pass, visit the real scene once.
+        // The visit hook replaces only the gameplay world at A's position
+        // in the draw order; scene siblings and UI are not enumerated here.
+        s_scenePass = true;
+        s_worldDrawn = false;
+        kmGLMatrixMode(KM_GL_MODELVIEW);
+        kmGLPushMatrix();
+        scene->visit();
         if (auto* notifications = director->getNotificationNode()) notifications->visit();
         kmGLPopMatrix();
+        s_scenePass = false;
 
         ++s_draws;
         if (!s_loggedFirstDraw) {
             s_loggedFirstDraw = true;
             log::info(
-                "Level Overlay active: level B drawn on screen ({}), {} player nodes of level A on top, "
-                "shader layer {}",
+                "Level Overlay scene pass: world replacement {}, mode {}, shader layer {}",
+                s_worldDrawn ? "drawn" : "not reached",
                 s_static ? "static objects" : "simulated",
-                players.size(), levelB->m_shaderLayer ? "present" : "absent"
+                levelB->m_shaderLayer ? "present" : "absent"
             );
         }
         debug::checkGL("level_overlay::render");

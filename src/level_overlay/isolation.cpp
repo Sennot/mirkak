@@ -15,6 +15,8 @@
 #include <Geode/modify/CheckpointObject.hpp>
 #include <Geode/modify/EffectGameObject.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
+#include <Geode/modify/FMODAudioEngine.hpp>
+#include <unordered_set>
 #include <Geode/modify/GJEffectManager.hpp>
 #include <Geode/modify/GameObject.hpp>
 #include <Geode/modify/GameStatsManager.hpp>
@@ -782,6 +784,95 @@ namespace layoutfeed {
         bool init() override {
             LF_LEVEL_B_DIRECT(bool, "CheckpointObject::init", static_cast<CheckpointObject*>(this))
             return CheckpointObject::init();
+        }
+    };
+
+    // The FMOD engine is shared by both layers. Native full reset can
+    // mutate it directly, bypassing the higher-level PlayLayer audio guards.
+    // Keep the real level's channels untouched while B executes.
+    class $modify(LevelBIsolationAudio, FMODAudioEngine) {
+        static void onModify(auto& self) {
+            outermost(self, {"FMODAudioEngine::stopAllMusic", "FMODAudioEngine::stopAllEffects", "FMODAudioEngine::clearAllAudio", "FMODAudioEngine::fadeOutMusic", "FMODAudioEngine::fadeInMusic", "FMODAudioEngine::fadeMusic", "FMODAudioEngine::stopAndRemoveMusic", "FMODAudioEngine::stopMusicNotInSet", "FMODAudioEngine::setMusicTimeMS", "FMODAudioEngine::loadAudioState", "FMODAudioEngine::setChannelVolume", "FMODAudioEngine::setChannelVolumeMod", "FMODAudioEngine::setChannelPitch", "FMODAudioEngine::updateChannel"});
+        }
+
+        void stopAllMusic(bool clear) {
+            if (level_overlay::inLevelB()) return;
+            FMODAudioEngine::stopAllMusic(clear);
+        }
+
+        void stopAllEffects() {
+            if (level_overlay::inLevelB()) return;
+            FMODAudioEngine::stopAllEffects();
+        }
+
+        void clearAllAudio() {
+            if (level_overlay::inLevelB()) return;
+            FMODAudioEngine::clearAllAudio();
+        }
+
+        void fadeOutMusic(float duration, int channel) {
+            if (level_overlay::inLevelB()) return;
+            FMODAudioEngine::fadeOutMusic(duration, channel);
+        }
+
+        void fadeInMusic(float duration, int channel) {
+            if (level_overlay::inLevelB()) return;
+            FMODAudioEngine::fadeInMusic(duration, channel);
+        }
+
+        void fadeMusic(float duration, int channel, float startVolume, float endVolume) {
+            if (level_overlay::inLevelB()) return;
+            FMODAudioEngine::fadeMusic(duration, channel, startVolume, endVolume);
+        }
+
+        void stopAndRemoveMusic(int id) {
+            if (level_overlay::inLevelB()) return;
+            FMODAudioEngine::stopAndRemoveMusic(id);
+        }
+
+        void stopMusicNotInSet(std::unordered_set<int>& musicIDs) {
+            if (level_overlay::inLevelB()) return;
+            FMODAudioEngine::stopMusicNotInSet(musicIDs);
+        }
+
+        void setMusicTimeMS(unsigned int time, bool dontWait, int musicID) {
+            if (level_overlay::inLevelB()) return;
+            FMODAudioEngine::setMusicTimeMS(time, dontWait, musicID);
+        }
+
+        void loadAudioState(FMODAudioState& state) {
+            if (level_overlay::inLevelB()) return;
+            FMODAudioEngine::loadAudioState(state);
+        }
+
+        void setChannelVolume(int id, AudioTargetType type, float volume) {
+            if (level_overlay::inLevelB()) return;
+            FMODAudioEngine::setChannelVolume(id, type, volume);
+        }
+
+        void setChannelVolumeMod(int id, AudioTargetType type, float volumeMod) {
+            if (level_overlay::inLevelB()) return;
+            FMODAudioEngine::setChannelVolumeMod(id, type, volumeMod);
+        }
+
+        void setChannelPitch(int id, AudioTargetType type, float pitch) {
+            if (level_overlay::inLevelB()) return;
+            FMODAudioEngine::setChannelPitch(id, type, pitch);
+        }
+
+        void updateChannel(int channel, AudioTargetType target, AudioModType mod, float duration, float value) {
+            if (level_overlay::inLevelB()) return;
+            FMODAudioEngine::updateChannel(channel, target, mod, duration, value);
+        }
+
+        void stopChannel(int id, AudioTargetType type, bool loop, float delay) {
+            if (level_overlay::inLevelB()) return;
+            FMODAudioEngine::stopChannel(id, type, loop, delay);
+        }
+
+        void stopChannel(FMOD::Channel* channel, bool loop, float delay) {
+            if (level_overlay::inLevelB()) return;
+            FMODAudioEngine::stopChannel(channel, loop, delay);
         }
     };
 

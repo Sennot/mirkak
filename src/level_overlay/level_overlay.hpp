@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Geode/Geode.hpp>
+#include <functional>
 
 // Level Overlay: the player plays level A (the level that was opened) while
 // the monitor shows level B in its place. Level B is a second PlayLayer that
@@ -62,6 +63,8 @@ namespace layoutfeed::level_overlay {
     // hitboxes, interface and the layers above the level (pause
     // menu, end screen, popups). Replaces the layout pass for that frame.
     void render();
+    // During the real scene pass, replace A's world and keep its native visit chain.
+    bool visitWithOverlay(GJBaseGameLayer* layer, std::function<void()> const& originalVisit);
 
     // Logs every player node of level A and level B on the next drawn frame
     // (debug dump keybind).
