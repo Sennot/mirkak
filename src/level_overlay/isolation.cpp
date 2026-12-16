@@ -26,6 +26,7 @@
 #include <initializer_list>
 #include <limits>
 #include <string_view>
+#include <vector>
 
 using namespace geode::prelude;
 
@@ -349,7 +350,7 @@ namespace layoutfeed {
             return GJBaseGameLayer::checkCollisions(player, dt, ignoreDamage);
         }
 
-        void collisionCheckObjects(PlayerObject* player, gd::vector<GameObject*>* objects, int count, float dt) {
+        void collisionCheckObjects(PlayerObject* player, std::vector<GameObject*>* objects, int count, float dt) {
             LF_LEVEL_B_DIRECT(void, "GJBaseGameLayer::collisionCheckObjects", static_cast<GJBaseGameLayer*>(this),
                               player, objects, count, dt)
             GJBaseGameLayer::collisionCheckObjects(player, objects, count, dt);
@@ -729,7 +730,7 @@ namespace layoutfeed {
             outermost(self, {"EffectGameObject::triggerObject"});
         }
 
-        void triggerObject(GJBaseGameLayer* layer, int uniqueID, gd::vector<int> const* remapKeys) override {
+        void triggerObject(GJBaseGameLayer* layer, int uniqueID, std::vector<int> const* remapKeys) override {
             LF_LEVEL_B_DIRECT(void, "EffectGameObject::triggerObject", static_cast<EffectGameObject*>(this), layer,
                               uniqueID, remapKeys)
             EffectGameObject::triggerObject(layer, uniqueID, remapKeys);

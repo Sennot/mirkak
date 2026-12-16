@@ -654,7 +654,7 @@ namespace layoutfeed::level_overlay {
         PlayLayer* levelB = nullptr;
         {
             LevelBScope scope(nullptr);
-            levelB = PlayLayer::create(data, false, false);
+            levelB = PlayLayer::create(data, false);
         }
         if (!levelB) {
             notify("level B '" + name + "' failed to load");

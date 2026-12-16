@@ -43,11 +43,11 @@ namespace layoutfeed {
             });
         }
 
-        bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
-            if (level_overlay::inLevelB()) return PlayLayer::init(level, useReplay, dontCreateObjects);
+        bool init(GJGameLevel* level, bool dontCreateObjects) {
+            if (level_overlay::inLevelB()) return PlayLayer::init(level, dontCreateObjects);
             // Level B first: its init is a nested call and runs GD's code only.
             level_overlay::beforeLevelInit();
-            auto const success = PlayLayer::init(level, useReplay, dontCreateObjects);
+            auto const success = PlayLayer::init(level, dontCreateObjects);
             level_overlay::afterLevelInit(this, success);
             return success;
         }

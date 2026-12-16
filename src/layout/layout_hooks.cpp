@@ -7,6 +7,7 @@
 #include "../settings.hpp"
 
 #include <Geode/Geode.hpp>
+#include <string>
 #include <Geode/modify/CCCircleWave.hpp>
 #include <Geode/modify/CCNodeContainer.hpp>
 #include <Geode/modify/CCParticleSystemQuad.hpp>
@@ -188,12 +189,12 @@ namespace layoutfeed {
     };
 
     class $modify(LayoutPlayLayer, PlayLayer) {
-        bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
+        bool init(GJGameLevel* level, bool dontCreateObjects) {
             // Level B of the Level Overlay is drawn as it is, not in Layout Mode.
-            if (level_overlay::inLevelB()) return PlayLayer::init(level, useReplay, dontCreateObjects);
+            if (level_overlay::inLevelB()) return PlayLayer::init(level, dontCreateObjects);
             // Objects are created inside init, so start collecting first.
             pass::onLevelEnter(this);
-            if (!PlayLayer::init(level, useReplay, dontCreateObjects)) return false;
+            if (!PlayLayer::init(level, dontCreateObjects)) return false;
             hidden::attach(this);
             roles::logSummary();
             return true;
@@ -212,7 +213,7 @@ namespace layoutfeed {
     };
 
     class $modify(LayoutGameObject, GameObject) {
-        void addGlow(gd::string frame) {
+        void addGlow(std::string frame) {
             GameObject::addGlow(frame);
             if (!level_overlay::inLevelB()) roles::registerGlow(this);
         }
