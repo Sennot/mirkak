@@ -22,12 +22,12 @@ jobs:
         uses: geode-sdk/build-geode-mod@main
         with:
           # Keep CI aligned with mod.json and the loader version this mod targets.
-          sdk: 5.8.2
+          sdk: 6.1.0
           # Pinned bindings: trajectory prediction copies GJGameState member by
           # member (src/trajectory/game_state_copy.hpp lists its containers),
           # so the layout must not change unnoticed. Update deliberately and
           # re-check that list.
-          bindings-ref: a000cafb6bec509a258334faa6b2d4e23160a0f6
+          bindings-ref: c6ebc0888048bebfb55dabb91b9676604317208e
           # Build the generator from the same revision as the bindings.
           configure-args: -DSKIP_BUILDING_CODEGEN=OFF
           target: Win64
