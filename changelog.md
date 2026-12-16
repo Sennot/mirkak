@@ -1,4 +1,10 @@
 # Changelog
+## v2.4.0 (experimental GD 2.2091 port)
+- Target Geometry Dash 2.2091 and Geode 6.1.0 on Windows x64.
+- Remove trajectory prediction, fake players, prediction physics and state snapshots from the active mod.
+- Keep hitboxes and Smart Contrast; migrate palette cache to six colors.
+- Runtime verification pending.
+
 
 ## v2.3.5
 - Fixed: icons of earlier game modes staying on screen in level B. A mod adds a SimplePlayer icon to

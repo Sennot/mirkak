@@ -3,7 +3,7 @@
 #include <Geode/Geode.hpp>
 
 namespace layoutfeed::player_overlay {
-    // Root of the screen-only overlays (hitboxes, trajectory). It is a child
+    // Root of the screen-only overlays (hitboxes). It is a child
     // of the object layer, so the camera, zoom and rotation apply to it, and
     // it draws only:
     //   - inside the layout pass (Layout Mode on), as part of the object layer;

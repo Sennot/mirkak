@@ -13,7 +13,6 @@ namespace layoutfeed::settings {
         constexpr std::array<std::string_view, static_cast<std::size_t>(Color::Count)> kColorKeys{
             "solid-color", "hazard-color", "interactable-color",
             "player-color", "player-inner-color", "player-rotated-color",
-            "trajectory-hold-color", "trajectory-release-color",
         };
 
         struct Cache {
@@ -48,11 +47,6 @@ namespace layoutfeed::settings {
             bool levelOverlayStatic = false;
 
             bool showHitboxes = true;
-            bool showTrajectory = true;
-            bool highPerformanceTrajectory = true;
-            int trajectoryTps = 240;
-            float trajectoryLength = 2.f;
-            float trajectoryWidth = 0.65f;
             float hitboxWidth = 0.3f;
             float hitboxFillOpacity = 0.08f;
             std::array<ccColor4F, kColorKeys.size()> colors{};
@@ -101,13 +95,6 @@ namespace layoutfeed::settings {
             value.levelOverlayStatic = mod->getSettingValue<bool>("level-overlay-static");
 
             value.showHitboxes = mod->getSettingValue<bool>("show-hitboxes");
-            value.showTrajectory = mod->getSettingValue<bool>("show-trajectory");
-            value.highPerformanceTrajectory = mod->getSettingValue<bool>("high-performance-trajectory");
-            value.trajectoryTps = static_cast<int>(std::clamp(
-                mod->getSettingValue<int64_t>("trajectory-tps"), int64_t{60}, int64_t{1000}
-            ));
-            value.trajectoryLength = std::clamp(static_cast<float>(mod->getSettingValue<double>("trajectory-length")), 0.1f, 5.f);
-            value.trajectoryWidth = std::clamp(static_cast<float>(mod->getSettingValue<double>("trajectory-width")), 0.1f, 5.f);
             value.hitboxWidth = std::clamp(static_cast<float>(mod->getSettingValue<double>("hitbox-width")), 0.05f, 5.f);
             value.hitboxFillOpacity = std::clamp(static_cast<float>(mod->getSettingValue<double>("hitbox-fill-opacity")), 0.f, 1.f);
             constexpr float scale = 1.f / 255.f;
@@ -173,11 +160,6 @@ namespace layoutfeed::settings {
     bool levelOverlayStatic() { return cache().levelOverlayStatic; }
 
     bool showHitboxes() { return cache().showHitboxes; }
-    bool showTrajectory() { return cache().showTrajectory; }
-    bool highPerformanceTrajectory() { return cache().highPerformanceTrajectory; }
-    int trajectoryTps() { return cache().trajectoryTps; }
-    float trajectoryLength() { return cache().trajectoryLength; }
-    float trajectoryWidth() { return cache().trajectoryWidth; }
     float hitboxWidth() { return cache().hitboxWidth; }
     float hitboxFillOpacity() { return cache().hitboxFillOpacity; }
     ccColor4F color(Color key) { return cache().colors[static_cast<std::size_t>(key)]; }
@@ -195,14 +177,14 @@ namespace layoutfeed::settings {
         auto const& value = cache();
         log::info(
             "Settings: spout={} sender='{}' cursor={} menus={} steam={} | layout={} deco={} animDeco={} recolor={} opacity={} "
-            "blending={} glow={} particles={} effects={} mg={} shaders={} player={} | levelOverlay={} shown={} id={} name='{}' static={} | hitboxes={} trajectory={} tps={} length={} | debug={} interval={}s gpuTimers={}",
+            "blending={} glow={} particles={} effects={} mg={} shaders={} player={} | levelOverlay={} shown={} id={} name='{}' static={} | hitboxes={} | debug={} interval={}s gpuTimers={}",
             value.enabled, value.senderName, value.captureCursor, value.captureMenus,
             value.captureSystemOverlays,
             value.layoutEnabled, value.hideDecoration, value.showAnimatedDecoration, value.recolorObjects, value.forceOpacity,
             value.normalBlending, value.hideGlow, value.hideParticles, value.hideEffects, value.hideMiddleground,
             value.disableShaders, value.alwaysShowPlayer, value.levelOverlayEnabled, value.levelOverlayShown,
-            value.levelOverlayLevelId, value.levelOverlayLevelName, value.levelOverlayStatic, value.showHitboxes, value.showTrajectory,
-            value.trajectoryTps, value.trajectoryLength, value.debugLogging, value.statsInterval, value.gpuTimers
+            value.levelOverlayLevelId, value.levelOverlayLevelName, value.levelOverlayStatic, value.showHitboxes,
+            value.debugLogging, value.statsInterval, value.gpuTimers
         );
     }
 }

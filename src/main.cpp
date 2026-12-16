@@ -73,7 +73,7 @@ namespace layoutfeed {
                     captureSpout();
                     debug::checkGL("spout::capture");
                     // No layout pass this frame (Layout Mode off, editor):
-                    // hitboxes and trajectory go on top of the captured frame,
+                    // hitboxes go on top of the captured frame,
                     // so only the monitor shows them.
                     player_overlay::drawForPlayer();
                     break;

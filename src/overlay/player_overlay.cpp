@@ -61,7 +61,7 @@ namespace layoutfeed::player_overlay {
     }
 
     void drawForPlayer() {
-        if (!settings::showHitboxes() && !settings::showTrajectory()) return;
+        if (!settings::showHitboxes()) return;
 
         // swapBuffers is global and may run once more after a level or the
         // editor released its nodes; weak references make that a no-op.

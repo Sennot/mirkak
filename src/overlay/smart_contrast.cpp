@@ -34,15 +34,13 @@ using namespace geode::prelude;
 
 namespace layoutfeed::smart_contrast {
     namespace {
-        constexpr std::array<std::string_view, 8> kColorSettingKeys = {
+        constexpr std::array<std::string_view, 6> kColorSettingKeys = {
             "solid-color",
             "hazard-color",
             "interactable-color",
             "player-color",
             "player-inner-color",
             "player-rotated-color",
-            "trajectory-hold-color",
-            "trajectory-release-color",
         };
 
         struct Rgb {
@@ -1002,8 +1000,6 @@ namespace layoutfeed::smart_contrast {
                     selected[1].color,
                     selected[2].color,
                     neutral,
-                    selected[2].color,
-                    selected[1].color,
                 };
                 return palette;
             };
@@ -1033,8 +1029,8 @@ namespace layoutfeed::smart_contrast {
         }
 
         std::string cacheKey(uint64_t hash) {
-            // v3 adds copied channels, HSV, trigger colors and object-area weighting.
-            return fmt::format("smart-contrast-cache-v3-{:016x}", hash);
+            // v4 stores only the six hitbox/player colors; older palettes are incompatible.
+            return fmt::format("smart-contrast-cache-v4-{:016x}", hash);
         }
 
         int64_t packColor(Rgb color) {
@@ -1054,8 +1050,8 @@ namespace layoutfeed::smart_contrast {
 
         void saveCache(uint64_t hash, AnalysisResult const& result) {
             std::vector<int64_t> values;
-            values.reserve(28);
-            values.push_back(3);
+            values.reserve(3 + result.palettes.size() * kColorSettingKeys.size());
+            values.push_back(4);
             values.push_back(static_cast<int64_t>(result.objectCount));
             values.push_back(static_cast<int64_t>(result.sampledColors));
             for (auto const& palette : result.palettes) {
@@ -1068,7 +1064,7 @@ namespace layoutfeed::smart_contrast {
             auto const key = cacheKey(hash);
             if (!Mod::get()->hasSavedValue(key)) return std::nullopt;
             auto const values = Mod::get()->getSavedValue<std::vector<int64_t>>(key);
-            if (values.size() != 27 || values.front() != 3) return std::nullopt;
+            if (values.size() != 3 + 3 * kColorSettingKeys.size() || values.front() != 4) return std::nullopt;
 
             AnalysisResult result;
             result.objectCount = static_cast<size_t>(std::max<int64_t>(values[1], 0));
@@ -1202,7 +1198,7 @@ namespace layoutfeed::smart_contrast {
                     name->setScale(.46f);
                     card->addChildAtPosition(name, Anchor::Top, ccp(0, -15));
 
-                    for (size_t colorIndex = 0; colorIndex < 8; ++colorIndex) {
+                    for (size_t colorIndex = 0; colorIndex < kColorSettingKeys.size(); ++colorIndex) {
                         auto const column = static_cast<float>(colorIndex % 4);
                         auto const row = static_cast<float>(colorIndex / 4);
                         auto* swatch = createSwatch(m_result.palettes[paletteIndex].colors[colorIndex], {24.f, 26.f});
@@ -1234,7 +1230,7 @@ namespace layoutfeed::smart_contrast {
                     m_mainLayer->addChild(card);
                 }
 
-                auto* hint = CCLabelBMFont::create("8 swatches: hitboxes, player and trajectory", "bigFont.fnt");
+                auto* hint = CCLabelBMFont::create("6 swatches: hitboxes and player", "bigFont.fnt");
                 hint->setScale(.3f);
                 hint->setOpacity(180);
                 m_mainLayer->addChildAtPosition(hint, Anchor::Bottom, ccp(0, 26));

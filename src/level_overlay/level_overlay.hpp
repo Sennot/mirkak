@@ -59,7 +59,7 @@ namespace layoutfeed::level_overlay {
     bool shouldRender();
 
     // Draws level B onto the current framebuffer, then level A's players,
-    // hitboxes, trajectory, interface and the layers above the level (pause
+    // hitboxes, interface and the layers above the level (pause
     // menu, end screen, popups). Replaces the layout pass for that frame.
     void render();
 

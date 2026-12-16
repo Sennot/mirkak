@@ -14,8 +14,6 @@ namespace layoutfeed::settings {
         Player,
         PlayerInner,
         PlayerRotated,
-        TrajectoryHold,
-        TrajectoryRelease,
         Count,
     };
 
@@ -52,13 +50,8 @@ namespace layoutfeed::settings {
     std::string const& levelOverlayLevelName();
     bool levelOverlayStatic();
 
-    // Screen-only overlays (hitboxes, trajectory)
+    // Screen-only overlays (hitboxes)
     bool showHitboxes();
-    bool showTrajectory();
-    bool highPerformanceTrajectory();
-    int trajectoryTps();
-    float trajectoryLength();
-    float trajectoryWidth();
     float hitboxWidth();
     float hitboxFillOpacity();
     cocos2d::ccColor4F color(Color key);

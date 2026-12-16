@@ -486,8 +486,7 @@ namespace layoutfeed::level_overlay {
             return false;
         }
 
-        // What level A shows of its real players (not the trajectory's
-        // hidden simulation players): icons, trails, particles, and the
+        // What level A shows of its players: icons, trails, particles, and the
         // death and orb effects GD adds next to them in the object layer.
         std::string className(CCNode* node) {
             std::string name = typeid(*node).name();
@@ -929,7 +928,7 @@ namespace layoutfeed::level_overlay {
         }
         for (auto* node : players) visitFromLevelA(node, levelA.data(), map);
 
-        // Hitboxes and trajectory of level A (it is the level being played).
+        // Hitboxes of level A (it is the level being played).
         if (auto* root = player_overlay::root(); root && player_overlay::layer() == levelA.data()) {
             render::PlayerOverlayPass overlayPass;
             visitFromLevelA(root, levelA.data(), map);
