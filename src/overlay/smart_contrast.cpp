@@ -1424,7 +1424,7 @@ namespace layoutfeed::smart_contrast {
                 this->setTitle("Smart Contrast - Select Level");
 
                 m_search = TextInput::create(346.f, "Search saved levels...");
-                m_search->setTextAlign(TextInputAlign::Left);
+                m_search->setAlignment(geode::Label::Alignment::Left);
                 m_search->setCommonFilter(CommonFilter::Any);
                 m_search->setMaxCharCount(80);
                 m_search->setScale(.8f);
